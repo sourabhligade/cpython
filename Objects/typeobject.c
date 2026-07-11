@@ -4849,13 +4849,15 @@ type_new_set_attrs(const type_new_ctx *ctx, PyTypeObject *type)
     }
 
 #ifdef Py_GIL_DISABLED
-    // enable deferred reference counting on functions and descriptors
+    // Enable deferred reference counting on all class-dict values.
+    // Type attributes are shared across threads; deferred RC avoids
+    // reference-count contention under free-threading (gh-139103,
+    // gh-145779, gh-148906). PyUnstable_Object_EnableDeferredRefcount
+    // is a no-op for non-GC-tracked objects.
     Py_ssize_t pos = 0;
     PyObject *key, *value;
     while (PyDict_Next(dict, &pos, &key, &value)) {
-        if (PyFunction_Check(value) || Py_TYPE(value)->tp_descr_get != NULL) {
-            PyUnstable_Object_EnableDeferredRefcount(value);
-        }
+        PyUnstable_Object_EnableDeferredRefcount(value);
     }
 #endif
 
@@ -6782,12 +6784,16 @@ type_setattro(PyObject *self, PyObject *name, PyObject *value)
     assert(!_PyType_HasFeature(metatype, Py_TPFLAGS_MANAGED_DICT));
 
 #ifdef Py_GIL_DISABLED
-    // gh-139103: Enable deferred refcounting for functions and descriptors
-    // assigned to type objects.  This is important for `dataclass.__init__`,
-    // which is generated dynamically, and for descriptor scaling on
-    // free-threaded builds.
-    if (value != NULL && (PyFunction_Check(value) || Py_TYPE(value)->tp_descr_get != NULL))
-    {
+    // gh-139103: Enable deferred refcounting for any object assigned to a
+    // type. Type attributes are shared across threads; deferred RC avoids
+    // reference-count contention (functions, descriptors, enum members,
+    // and other class-level values). Previously only functions and
+    // descriptors were covered, which left cases like enum members
+    // (gh-139103) half-fixed after the descriptor (gh-148906) and
+    // classmethod (gh-145779) scaling fixes.
+    // PyUnstable_Object_EnableDeferredRefcount is a no-op for non-GC-tracked
+    // objects.
+    if (value != NULL) {
         PyUnstable_Object_EnableDeferredRefcount(value);
     }
 #endif

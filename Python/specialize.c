@@ -844,7 +844,12 @@ do_specialize_instance_load_attr(PyObject* owner, _Py_CODEUNIT* instr, PyObject*
                 return -1;
             }
             #ifdef Py_GIL_DISABLED
-            if (!_PyObject_HasDeferredRefcount(fget)) {
+            // Specialization caches a borrowed reference; require deferred RC
+            // so concurrent access does not contend on the refcount. Try to
+            // enable it if missing (covers values that bypassed type_setattro).
+            if (!_PyObject_HasDeferredRefcount(fget) &&
+                PyUnstable_Object_EnableDeferredRefcount(fget) == 0)
+            {
                 SPECIALIZATION_FAIL(LOAD_ATTR, SPEC_FAIL_ATTR_DESCR_NOT_DEFERRED);
                 return -1;
             }
@@ -928,7 +933,9 @@ do_specialize_instance_load_attr(PyObject* owner, _Py_CODEUNIT* instr, PyObject*
                 return -1;
             }
             #ifdef Py_GIL_DISABLED
-            if (!_PyObject_HasDeferredRefcount(descr)) {
+            if (!_PyObject_HasDeferredRefcount(descr) &&
+                PyUnstable_Object_EnableDeferredRefcount(descr) == 0)
+            {
                 SPECIALIZATION_FAIL(LOAD_ATTR, SPEC_FAIL_ATTR_DESCR_NOT_DEFERRED);
                 return -1;
             }
@@ -1273,7 +1280,11 @@ specialize_attr_loadclassattr(PyObject *owner, _Py_CODEUNIT *instr,
     assert((is_method && kind == METHOD) || (!is_method && kind == NON_DESCRIPTOR));
 
     #ifdef Py_GIL_DISABLED
-    if (!_PyObject_HasDeferredRefcount(descr)) {
+    // Method/non-descriptor specialization stores a borrowed reference.
+    // Prefer enabling deferred RC over failing specialization when possible.
+    if (!_PyObject_HasDeferredRefcount(descr) &&
+        PyUnstable_Object_EnableDeferredRefcount(descr) == 0)
+    {
         SPECIALIZATION_FAIL(LOAD_ATTR, SPEC_FAIL_ATTR_DESCR_NOT_DEFERRED);
         return 0;
     }

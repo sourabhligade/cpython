@@ -213,6 +213,47 @@ class EnableDeferredRefcountingTest(unittest.TestCase):
         if support.Py_GIL_DISABLED:
             self.assertTrue(_testinternalcapi.has_deferred_refcount(silly_list))
 
+    def test_type_attributes_get_deferred_refcount(self):
+        # gh-139103: Values stored on types should enable deferred RC in the
+        # free-threaded build so concurrent attribute loads do not contend on
+        # the shared object's reference count. Covers enum members and other
+        # non-descriptor class attributes that were missed by earlier
+        # function/descriptor-only enablement.
+        if not support.Py_GIL_DISABLED:
+            self.skipTest("deferred refcounting only applies without the GIL")
+
+        from enum import Enum
+
+        class Color(Enum):
+            RED = 1
+            GREEN = 2
+
+        self.assertTrue(_testinternalcapi.has_deferred_refcount(Color.RED))
+        self.assertTrue(
+            _testinternalcapi.has_deferred_refcount(Color.__dict__["RED"])
+        )
+
+        class C:
+            shared_list = [1, 2, 3]
+            shared_dict = {"a": 1}
+
+            def method(self):
+                return 1
+
+            @classmethod
+            def cm(cls):
+                return 1
+
+        self.assertTrue(_testinternalcapi.has_deferred_refcount(C.shared_list))
+        self.assertTrue(_testinternalcapi.has_deferred_refcount(C.shared_dict))
+        self.assertTrue(_testinternalcapi.has_deferred_refcount(C.__dict__["method"]))
+        self.assertTrue(_testinternalcapi.has_deferred_refcount(C.__dict__["cm"]))
+
+        # Also when assigned after the type exists
+        extra = [4, 5, 6]
+        C.extra = extra
+        self.assertTrue(_testinternalcapi.has_deferred_refcount(extra))
+
 
 class IsUniquelyReferencedTest(unittest.TestCase):
     """Test PyUnstable_Object_IsUniquelyReferenced"""

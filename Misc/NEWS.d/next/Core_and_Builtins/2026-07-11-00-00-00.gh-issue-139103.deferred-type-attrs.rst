@@ -1,0 +1,5 @@
+Enable deferred reference counting for all values stored on type objects in
+the free-threaded build, not only functions and descriptors.  This closes the
+remaining free-threading scaling gap for shared class attributes such as
+:class:`enum.Enum` members (gh-139103), consolidating earlier piecemeal fixes
+for dataclasses, descriptors (gh-148906), and classmethods (gh-145779).
